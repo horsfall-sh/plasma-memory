@@ -89,6 +89,9 @@ caught "a licence key where cargo ignores it" lint "manifest licences"
 fresh tag; git tag v9.9.9
 caught "a version tag that does not match" lint "version tag"
 
+fresh compiler; sed -i 's/^rust-version = .*/rust-version = "1.2.3"/' Cargo.toml; save
+caught "two files that name two Rust versions" lint "one Rust version" "rust-version"
+
 fresh release
 sed -i 's/then bad "v\$version is already tagged here"; fi/then :; fi/' ci/release-check.sh; save
 caught "a release check that no longer looks at tags" lint "release check"
@@ -171,12 +174,14 @@ else
   clean msrv
   fresh oldest
   msrv="$(sed -n 's/^rust-version = "\([0-9.]*\)".*/\1/p' Cargo.toml)"
+  # The release line of it, as `rustc --version` begins: 1.2 for 1.2.3.
+  line="$(printf %s "${msrv}" | cut -d. -f1,2)"
   cat >store/build.rs <<EOF
 fn main() {
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let out = std::process::Command::new(rustc).arg("--version").output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
-    assert!(!said.starts_with("rustc ${msrv}."), "planted fault: the minimum toolchain built this");
+    assert!(!said.starts_with("rustc ${line}."), "planted fault: the minimum toolchain built this");
 }
 EOF
   save

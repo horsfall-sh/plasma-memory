@@ -16,10 +16,11 @@
 # A machine that is not on the certificate's list of tested environments runs the module
 # outside its tested environment.
 FROM rust:1.93-bookworm@sha256:7c4ae649a84014c467d79319bbf17ce2632ae8b8be123ac2fb2ea5be46823f31 AS build
-COPY Cargo.toml Cargo.lock /src/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
 COPY service /src/service
 COPY store /src/store
 WORKDIR /src
+# The image's own Rust is older: rustup installs the compiler that rust-toolchain.toml names.
 RUN cargo build --release --locked -p plasma-memory-store \
  && test -x target/release/plasma-memory-store
 # After the store is compiled, and staged in a directory of its own, so the compiler above never

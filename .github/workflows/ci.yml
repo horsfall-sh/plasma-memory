@@ -15,8 +15,10 @@ jobs:
   ci:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    # The image brings rustup and the C tools. The Rust the checks run is the one
+    # rust-toolchain.toml names, installed from it below: there is no official image of it yet.
     container:
-      image: rust:1.93-bookworm@sha256:7c4ae649a84014c467d79319bbf17ce2632ae8b8be123ac2fb2ea5be46823f31
+      image: rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d
     defaults:
       run:
         shell: bash
@@ -41,10 +43,11 @@ jobs:
 
       - name: Rust components
         run: |
+          # With no name this installs what rust-toolchain.toml names.
+          rustup toolchain install
           rustup component add rustfmt clippy
           rustup target add wasm32-wasip2
-          rustup toolchain install 1.93 --profile minimal
-          # The two dependency tools need a newer compiler than the project's minimum.
+          # The two dependency tools are not code under check; they are built as before.
           rustup toolchain install 1.95 --profile minimal
           cargo +1.95 install --locked cargo-audit@0.23.0 cargo-deny@0.22.0
 

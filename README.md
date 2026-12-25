@@ -109,8 +109,9 @@ that can send this header works the same way.
 
 ## Quick start without containers
 
-You need Linux, Rust 1.93 or newer with the `wasm32-wasip2` target, [Spin](https://spinframework.dev)
+You need Linux, Rust 1.101.0 or newer with the `wasm32-wasip2` target, [Spin](https://spinframework.dev)
 4, `openssl`, `curl`, `sha256sum`, and the build tools for OpenSSL (a C compiler, `make`, `perl`).
+In a checkout, `rustup` picks the version `rust-toolchain.toml` names: the one the checks run.
 
 ```bash
 ci/fips-provider.sh .plasma-memory/fips   # once: builds the OpenSSL FIPS provider

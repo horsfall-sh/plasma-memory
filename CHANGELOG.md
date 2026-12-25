@@ -7,6 +7,18 @@ workspace `Cargo.toml`.
 
 ## [Unreleased]
 
+### Changed
+
+- There is one Rust version now, 1.101.0: the checks in public CI and everywhere else run it,
+  the container files build with it, and it is the oldest supported Rust (it was 1.93).
+  `rust-toolchain.toml` names it and `rustup` installs it; `ci.sh lint` fails if `Cargo.toml`
+  says another.
+- The checks do not build the container files, so their part of this change is untested.
+
+### Fixed
+
+- The public check stopped at a lint that only one of the two compiler versions reports.
+
 ## [0.1.0] - 2026-12-24
 
 The first release.

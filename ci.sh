@@ -101,6 +101,10 @@ if [ "${#missing[@]}" -gt 0 ]; then
   echo "ci: NOT RUN (exit 70)" >&2
   exit 70
 fi
+# The log of every run says which compiler judged it (rust-toolchain.toml names it).
+if command -v rustc >/dev/null 2>&1; then
+  echo "ci: $(rustc --version)"
+fi
 
 # PM_ADVISORY_DB: with it the two supply checks run with no network. It is either the advisory
 # git clone itself, already under the name cargo-deny gives it, or a directory holding
@@ -175,6 +179,12 @@ for b in bad:
 print(f"licence: {len(paths)} manifest(s) parsed, {len(bad)} wrong")
 raise SystemExit(1 if bad else 0)
 ' || { echo "ci: a crate manifest does not declare AGPL-3.0-only where cargo reads it" >&2; false; }
+
+  gate "one Rust version"
+  # Two files name it: rustup reads the one, cargo the other.
+  pin="$(sed -n 's/^channel = "\([0-9.]*\)".*/\1/p' rust-toolchain.toml)"
+  [ "${pin}" = "${msrv}" ] \
+    || { echo "ci: rust-toolchain.toml names ${pin:-nothing}, rust-version in Cargo.toml says ${msrv}" >&2; false; }
 
   gate "version tag"
   # A tagged build must carry the version its tag names.

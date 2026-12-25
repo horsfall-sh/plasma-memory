@@ -4,12 +4,13 @@
 # Build from the repository root:  docker build -f deploy/service.Dockerfile -t plasma-memory:0.1.0 .
 # The image holds no caller, no token and no key: mount them (see deploy/compose.yaml).
 FROM rust:1.93-bookworm@sha256:7c4ae649a84014c467d79319bbf17ce2632ae8b8be123ac2fb2ea5be46823f31 AS build
-COPY Cargo.toml Cargo.lock /src/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
 COPY service /src/service
 COPY store /src/store
 WORKDIR /src
-RUN rustup target add wasm32-wasip2 \
- && cargo build --release --locked --target wasm32-wasip2 -p plasma-memory
+# The image's own Rust is older: rustup installs the compiler and the Wasm target that
+# rust-toolchain.toml names.
+RUN cargo build --release --locked --target wasm32-wasip2 -p plasma-memory
 # Spin 4.2.6, the static linux/amd64 release, checked against a pinned SHA-256.
 RUN set -eu; V=4.2.6; T=spin-v$V-static-linux-amd64.tar.gz; \
     curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 -o "/tmp/$T" \

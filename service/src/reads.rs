@@ -334,7 +334,7 @@ fn candidate_line(c: &sqlstore::Candidate) -> String {
     let fields: Map<String, Value> = own
         .into_iter()
         .chain(more)
-        .filter(|(name, value)| !value.is_empty() && !(*name == "resolution" && value == "open"))
+        .filter(|(name, value)| !value.is_empty() && (*name != "resolution" || value != "open"))
         .map(|(name, value)| (name.to_string(), Value::String(value)))
         .collect();
     Value::Object(fields).to_string()
