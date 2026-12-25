@@ -1,0 +1,69 @@
+#:schema https://schemas.spinframework.dev/spin/manifest-v2/latest.json
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall
+
+spin_manifest_version = 2
+
+[application]
+name = "plasma-memory"
+version = "0.1.0"
+description = "A shared memory for software agents, served as MCP over HTTP"
+
+# No variable here holds a secret. A caller's token is known to the service by
+# its hash only (config/callers), and the store's token is in the runtime
+# configuration, not in this file.
+[variables]
+# The model that makes the vectors: an Ollama server, and what it serves.
+embed_url = { default = "http://127.0.0.1:11434" }
+embed_model = { default = "embeddinggemma" }
+embed_dim = { default = "768" }
+# What the model wants before a question and before the text of a document.
+# These are EmbeddingGemma's. A change of doc_prefix makes every stored vector
+# one of another model.
+query_prefix = { default = "task: search result | query: " }
+doc_prefix = { default = "" }
+# Where a search by meaning looks: "pieces" (or empty), the vector of each whole
+# record and of the pieces of a long one; "store", the whole records only.
+near_from = { default = "pieces" }
+# The SHA-256 of the token of the nightly vector check, as 64 lower-case hex
+# digits. Empty: the check has no door.
+check_door = { default = "" }
+# Three time limits in milliseconds. A recall waits so long for the search by
+# meaning (50 to 5000); past it the words alone are searched, and the answer
+# says so. A save waits so long for its vector (100 to 10000); past it the text
+# is kept and a later save fills the vector in. A read ends after call_wait_ms
+# (1000 to 60000) with an error, a write after twice that.
+near_wait_ms = { default = "300" }
+save_wait_ms = { default = "2000" }
+call_wait_ms = { default = "10000" }
+
+[[trigger.http]]
+route = "/..."
+component = "plasma-memory"
+
+[component.plasma-memory]
+source = "target/wasm32-wasip2/release/plasma_memory.wasm"
+# Who may call, and what there is. Read anew for every call when the runtime
+# mounts the folder itself (`spin up --direct-mounts`).
+files = [{ source = "config", destination = "/config" }]
+# The store. The runtime configuration must point this label at the store
+# process, or the application does not start.
+sqlite_databases = ["memory"]
+# The model, and nothing else: the service can reach no other host.
+allowed_outbound_hosts = ["{{ embed_url }}"]
+
+[component.plasma-memory.variables]
+embed_url = "{{ embed_url }}"
+embed_model = "{{ embed_model }}"
+embed_dim = "{{ embed_dim }}"
+query_prefix = "{{ query_prefix }}"
+doc_prefix = "{{ doc_prefix }}"
+near_from = "{{ near_from }}"
+check_door = "{{ check_door }}"
+near_wait_ms = "{{ near_wait_ms }}"
+save_wait_ms = "{{ save_wait_ms }}"
+call_wait_ms = "{{ call_wait_ms }}"
+
+[component.plasma-memory.build]
+command = "cargo build --target wasm32-wasip2 --release -p plasma-memory"
+watch = ["service/src/**/*.rs", "service/Cargo.toml"]

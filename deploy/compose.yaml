@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall
+# The store, the service and an Ollama server with EmbeddingGemma, on one computer. From the
+# repository root:
+#
+#   bash deploy/compose-setup.sh                              once: keys, first caller
+#   docker compose -f deploy/compose.yaml build
+#   docker compose -f deploy/compose.yaml run --rm store make once: the encrypted file
+#   docker compose -f deploy/compose.yaml up -d
+#
+# Only the service is published, and only on 127.0.0.1. The store is on a network with no way
+# out. The model is downloaded from Ollama's library by `model` at the first start; it has its
+# own terms of use.
+name: plasma-memory
+
+services:
+  store:
+    build:
+      context: ..
+      dockerfile: deploy/store.Dockerfile
+    image: plasma-memory-store:0.1.0
+    environment:
+      MEMSTORE_DB: /data/memory.db
+      MEMSTORE_KEY_FILE: /run/secrets/store-key
+      MEMSTORE_TOKEN_FILE: /run/secrets/store-token
+      MEMSTORE_LISTEN: 0.0.0.0:8080
+    volumes:
+      - store-data:/data
+      - ./state/store-key:/run/secrets/store-key:ro
+      - ./state/store-token:/run/secrets/store-token:ro
+    tmpfs:
+      - /run/plasma-memory-store
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [store]
+    restart: unless-stopped
+
+  service:
+    build:
+      context: ..
+      dockerfile: deploy/service.Dockerfile
+    image: plasma-memory:0.1.0
+    command: ["--variable", "embed_url=http://ollama:11434"]
+    volumes:
+      - ../config:/app/config:ro
+      - ./state/runtime.toml:/app/runtime/runtime.toml:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [store]
+    networks: [store, default]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  model:
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+    entrypoint: ["ollama", "pull", "embeddinggemma"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  store-data:
+  models:
+
+networks:
+  store:
+    internal: true

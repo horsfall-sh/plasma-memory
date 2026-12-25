@@ -1,0 +1,12 @@
+rules:
+  - id: child-wait-no-limit
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      A child process is waited for with no time limit, so a stuck child stops the caller. Poll with try_wait and kill it at a deadline.
+    patterns:
+      - pattern-regex: '(?ms)^( *)(?:[a-z]+(?:\([^)\n]*\))? )*fn \w+(?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|Command::new\().)*+Command::new\((?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|--max-time|try_wait|wait_timeout|"timeout"|\.(?:wait|wait_with_output|output|status)\(\)).)*+\.(?:wait|wait_with_output|output|status)\(\)'
+      - pattern-not-inside: |
+          mod tests {
+            ...
+          }

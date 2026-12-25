@@ -1,0 +1,12 @@
+rules:
+  - id: pid-in-path
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      A process id is used to make a path unique. In a container it repeats after a restart. Use a random part.
+    patterns:
+      - pattern-regex: '(?s)\.join\(\s*format!\((?:(?!;|\n\s*\}).)*?process::id\(\)'
+      - pattern-not-inside: |
+          mod tests {
+            ...
+          }

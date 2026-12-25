@@ -1,0 +1,27 @@
+# Who may do what. One row a line; nothing else is a right.
+# effect|who|where|what|only|reason
+#
+# who     one name out of the callers file. There is no word for everyone: a
+#         caller with no row here has no access, not even to read.
+# where   /<root>/... where * is exactly one part, and ** is one or more
+#         remaining parts and comes last:
+#         /memory/<scope>/<author>/<id>          records, turns and candidates
+#         /memory-restore/<scope>/<author>/<id>  POST brings a deleted record back
+#         /memory-purge/<scope>/<author>/<id>    DELETE removes a record for good
+#         /memory-curate/<scope>                 POST promotes a candidate, closes
+#                                                one, or undoes a promotion
+# what    GET, POST, PUT, DELETE
+# only    on a PUT row: the fields the change may set, and no other
+# reason  yes: the call must give a reason, and the audit keeps it
+#
+# This file gives the one caller that `start.sh make` creates everything. A
+# purge cannot be undone, so it asks for a reason.
+allow|me|/memory/**|GET,POST,PUT,DELETE||no
+allow|me|/memory-restore/**|POST||no
+allow|me|/memory-purge/**|DELETE||yes
+allow|me|/memory-curate/**|POST||no
+
+# A second caller that reads everything and writes only under its own name:
+# allow|ada|/memory/**|GET||no
+# allow|ada|/memory/*/ada/**|POST,PUT,DELETE||no
+# allow|ada|/memory-restore/*/ada/**|POST||no

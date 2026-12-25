@@ -1,0 +1,12 @@
+rules:
+  - id: fixed-temp-name
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      The temporary file has a fixed name, so two writers share it. Add a random part to the name.
+    patterns:
+      - pattern-regex: '(?s)\.join\(\s*format!\(\s*"(?:(?!nonce|random)[^"])*tmp"(?:(?!nonce|random|fetch_add|process::id|;).)*+(?=;)'
+      - pattern-not-inside: |
+          mod tests {
+            ...
+          }

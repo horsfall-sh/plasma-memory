@@ -1,0 +1,8 @@
+rules:
+  - id: read-failure-is-success
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      A closed or failed read is returned as success. Confirm the outcome another way, or return an error.
+    patterns:
+      - pattern-regex: '(?:Ok\(0\)\s*\|\s*Err\(_\)|Err\(_\)\s*\|\s*Ok\(0\))\s*=>\s*(?:\{\s*)?(?:return\s+)?Ok\('

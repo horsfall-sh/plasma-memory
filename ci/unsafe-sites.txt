@@ -1,0 +1,4 @@
+# Every unsafe site in the project, "<path> <count>". Checked by ci/unsafe-sites.sh.
+# Adding a site, or changing a count, is a decision a reviewer takes.
+store/src/main.rs 1
+store/src/provider.rs 12

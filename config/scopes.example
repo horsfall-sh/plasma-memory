@@ -1,0 +1,7 @@
+# The scopes of this memory: one name a line, a-z, 0-9 and '-'. A record belongs
+# to one scope, and a search looks into one scope.
+#
+# The word "closed" behind a name shuts a scope: nobody reads it or writes to it,
+# whatever the rights say. Its records stay.
+notes
+# old-project closed

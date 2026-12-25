@@ -1,0 +1,44 @@
+id: ADR-plasma-memory-0001-00
+title: "The memory service is its own repository and component, apart from Plasma Core"
+status: accepted
+superseded_by: null
+supersedes: []
+implementation:
+  status: not-implemented
+  evidence: []
+date: 2026-12-24
+context:
+  scope:
+    system: plasma-memory
+    component: the memory service and its encrypted store
+    in_scope: [the memory service, the encrypted store, the session harvester and hooks, the build checks, deploy examples]
+    out_of_scope: [the agent bus, the knowledge search of Plasma Core, importing records from another memory, automatic distilling]
+    interfaces: ["agent -> service: MCP over HTTP with a bearer token", "service -> store: SQL over HTTP with a bearer token", "service -> embedding server: HTTP"]
+  purpose: |
+    A shared memory for software agents that can be run and used without a message bus, and a bus
+    that can be run without a memory.
+  backstory: |
+    The service grew inside another project's repository. Plasma Core carried an older, smaller
+    memory service of its own. The owner asked for the new one to be published as a separate AGPL
+    project, for Plasma Core to name it as a suggestion, and for the old one to be removed, so the
+    two can be used independently.
+deciders: [owner]
+sources: ["the owner's request of 2026-12-24", "plasma-core@99946d81, the checks copied from it"]
+decision: |
+  plasma-memory is its own repository with a history that starts at its import, under AGPL-3.0-only.
+  It depends on no code of Plasma Core. A few files are adapted from it; each says so in its header,
+  and store/README.md and README.md list them.
+  It carries the checks Plasma Core carries, in the same places: the commit hook, the build service
+  and public CI. Each check is shown to fail on a planted fault (tests/faults.sh).
+  Plasma Core names it as a suggestion only and removes its own memory service once this one is public.
+spec:
+  - "The repository MUST NOT hold a real record, question, name, address, host, domain or credential."
+  - "The service MUST run without Plasma Core or any other message bus."
+  - "Every gate of ci.sh but the end-to-end run MUST have a planted fault in tests/faults.sh that it catches."
+consequences:
+  - "A change to a file adapted from Plasma Core is not picked up by itself; it is copied by hand."
+alternatives:
+  - option: Keep the service as a directory of Plasma Core
+    why: Then neither can be used or released without the other.
+  - option: Import the history of the repository it grew in
+    why: That history holds other work and is not for publication.

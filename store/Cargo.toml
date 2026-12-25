@@ -1,0 +1,25 @@
+[package]
+name = "plasma-memory-store"
+description = "The encrypted file behind the memory service (SQLite + SQLCipher). One process owns it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Native only: the service is built for Wasm and takes nothing from here.
+# SQLCipher is compiled from its bundled source and links the system's OpenSSL
+# (never the feature that builds its own OpenSSL).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "functions"] }
+zeroize = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.11"
+getrandom = "0.4"
+libc = "0.2"
+
+# The tests read the file's decrypted pages, the free ones too.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "serialize"] }

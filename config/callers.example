@@ -1,0 +1,9 @@
+# Who may call: one caller a line, name|sha256 of its token. The service never
+# holds a token, only this hash. `./start.sh make` writes config/callers with
+# one caller, "me". For another one:
+#
+#   openssl rand -hex 32 > token-of-ada
+#   printf 'ada|%s\n' "$(tr -d '\n' < token-of-ada | sha256sum | cut -d ' ' -f 1)" >> config/callers
+#
+# A caller can do what a row in config/rights.rows gives it, and nothing else.
+# This file holds no caller: with no config/callers the service refuses every call.

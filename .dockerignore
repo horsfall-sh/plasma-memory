@@ -1,0 +1,11 @@
+# What an image build may not see: build output, keys, callers.
+.git
+target
+.plasma-memory
+.spin
+service/.spin
+deploy/state
+config/callers
+config/scopes
+config/rights.rows
+.leak-words

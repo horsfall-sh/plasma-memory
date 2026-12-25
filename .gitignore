@@ -1,0 +1,15 @@
+/target
+**/*.sqlite
+**/*.sqlite-*
+/.plasma-memory/
+/.spin/
+service/.spin/
+__pycache__/
+# the private word list of the leak check: per working copy, never tracked
+/.leak-words
+
+# a user's own callers, scopes and rights: never tracked
+/config/scopes
+/config/callers
+/config/rights.rows
+/deploy/state/

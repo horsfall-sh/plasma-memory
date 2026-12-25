@@ -1,0 +1,9 @@
+# Which of your folders are stored by the session hooks, and in which scope.
+# One line each: a piece of the folder's path, then the scope. See hooks/scope-map.sh.
+# A scope must also be in the service's config/scopes, with a right for your caller.
+#
+# Nothing is stored while every line here is a comment.
+#
+# work/garden     garden     # sessions in such a folder go to the scope "garden"
+# work/private    -          # "-": never stored, wherever this line stands
+# *               notes      # every other folder

@@ -1,0 +1,9 @@
+# Findings of tools/leak-lint that are meant to be there. One line each:
+# RULE  path-glob  # reason
+EMAIL NOTICE # the copyright holder's contact, meant to be public
+KEY-PRIVATE service/src/tripwire.rs # key headers the secret tripwire must refuse, with no key after them
+TOKEN-BEARER service/src/tripwire.rs # a made-up header the tripwire test must refuse
+KEY-API service/src/tripwire.rs # made-up key shapes the tripwire test must refuse
+PATH-HOME service/src/tripwire.rs # a made-up path the tripwire test must let through
+ENTROPY service/src/tripwire.rs # made-up packed strings the tripwire test must refuse or let through
+ENTROPY service/src/guard.rs # a made-up token shape in one old blob, gone from the tree; history is not rewritten

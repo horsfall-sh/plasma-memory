@@ -1,0 +1,14 @@
+rules:
+  - id: clock-read-twice
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      The clock is read twice in one function, so one decision can use two times. Read it once and pass it on.
+    patterns:
+      - pattern-either:
+          - pattern-regex: '(?ms)^( *)(?:[a-z]+(?:\([^)\n]*\))? )*fn \w+(?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|\.clock\(\)).)*+\.clock\(\)(?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|\.clock\(\)).)*+\.clock\(\)'
+          - pattern-regex: '(?ms)^( *)(?:[a-z]+(?:\([^)\n]*\))? )*fn \w+(?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|SystemTime::now\(\)).)*+SystemTime::now\(\)(?:(?!^\1\}|^\1(?:pub|fn|async|unsafe|const)\b|SystemTime::now\(\)).)*+SystemTime::now\(\)'
+      - pattern-not-inside: |
+          mod tests {
+            ...
+          }

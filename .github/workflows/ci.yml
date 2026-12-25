@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall
+# Public CI: the same ci.sh as everywhere else, with nothing skipped. No action of anyone else is
+# used: the checkout is plain git, and every tool is pinned by version, digest or both.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: rust:1.93-bookworm@sha256:7c4ae649a84014c467d79319bbf17ce2632ae8b8be123ac2fb2ea5be46823f31
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout, with the whole history for the leak check
+        run: |
+          git init -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --tags origin "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
+          git config --global --add safe.directory "$PWD"
+
+      - name: System tools
+        run: |
+          apt-get update -q
+          apt-get install -yq --no-install-recommends jq shellcheck python3 python3-venv perl
+          python3 -m venv /opt/semgrep
+          /opt/semgrep/bin/pip install --quiet semgrep==1.188.0
+          ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
+
+      - name: Rust components
+        run: |
+          rustup component add rustfmt clippy
+          rustup target add wasm32-wasip2
+          rustup toolchain install 1.93 --profile minimal
+          # The two dependency tools need a newer compiler than the project's minimum.
+          rustup toolchain install 1.95 --profile minimal
+          cargo +1.95 install --locked cargo-audit@0.23.0 cargo-deny@0.22.0
+
+      - name: Spin 4.2.6
+        run: |
+          file=spin-v4.2.6-static-linux-amd64.tar.gz
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 -o "/tmp/$file" \
+            "https://github.com/spinframework/spin/releases/download/v4.2.6/$file"
+          echo "edae4f0106c2d849b62b26171656c6ade8138cf895771cbb41f305018297ae17  /tmp/$file" | sha256sum -c -
+          tar -xzf "/tmp/$file" -C /usr/local/bin spin
+
+      - name: OpenSSL FIPS provider
+        run: ci/fips-provider.sh /opt/fips
+
+      - name: All checks
+        run: PM_FIPS_ENV=/opt/fips/env.sh bash ci.sh all

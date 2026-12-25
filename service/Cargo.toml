@@ -1,0 +1,29 @@
+[package]
+name = "plasma-memory"
+description = "A shared memory for software agents, served as MCP over HTTP. A WebAssembly component for Spin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1"
+spin-sdk = "6.0.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+http = "1"
+bytes = "1"
+http-body-util = "0.1"
+# One form for a subject and a relation, however their accents were typed.
+unicode-normalization = "0.1"
+sha2 = "0.11"
+
+# The store's calls are tested on a real SQLite held in memory, the same engine
+# store/ uses. Tests only: the service reaches its store through Spin, never
+# this crate.
+[dev-dependencies]
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "functions"] }

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall. Adapted from plasma-core 99946d81, kickstart/git/hook, changed 2026-12.
+# The commit hook: `git config core.hooksPath .githooks` once per clone. It refuses a staged
+# secret, address or private term, and staged Rust that is not formatted. Then the hook of the
+# same name in .git/hooks runs, which core.hooksPath would otherwise hide.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+python3 -I "$root/tools/leak-lint" --staged >&2 || { echo "pre-commit: refused by leak-lint" >&2; exit 1; }
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs')" ]; then
+  # Without cargo, rustfmt checks the staged files itself. The rule fixtures are not code of ours.
+  if command -v cargo >/dev/null 2>&1; then
+    (cd "$root" && cargo fmt --all -- --check) >&2 || { echo "pre-commit: refused, run cargo fmt" >&2; exit 1; }
+  else
+    (cd "$root" && git diff --cached -z --name-only --diff-filter=ACMR -- '*.rs' ':!tools/semgrep' \
+      | xargs -0 -r rustfmt --edition 2024 --check) >&2 || { echo "pre-commit: refused by rustfmt" >&2; exit 1; }
+  fi
+fi
+own="$(git rev-parse --git-common-dir)/hooks/pre-commit"
+if [ -x "$own" ]; then exec "$own" "$@"; fi

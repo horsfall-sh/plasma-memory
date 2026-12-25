@@ -1,0 +1,12 @@
+rules:
+  - id: several-files-one-step
+    languages: [rust]
+    severity: MEDIUM
+    message: >-
+      Several files are written one after another as one step. A crash between them leaves a mixed set. Write one file, or write a new directory and rename it.
+    patterns:
+      - pattern-regex: '(?s)\bput\((?:(?!;|\n\s*\}).)*?\)\s*\.is_ok\(\)\s*&&\s*put\('
+      - pattern-not-inside: |
+          mod tests {
+            ...
+          }

@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall
+# Step 2 of 2, after make-file.yaml: the store, the service, the model and the network rules.
+#
+#   kubectl apply -f deploy/kubernetes/plasma-memory.yaml
+#   kubectl -n plasma-memory exec deploy/ollama -- ollama pull embeddinggemma
+#
+# The network rules need a network plugin that enforces NetworkPolicy; without one they do
+# nothing. A pod may call the service when it has the label plasma-memory-caller: "true". The
+# port is plain HTTP and is not exposed outside the cluster: put TLS in front of it before
+# anything else reaches it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: store
+  namespace: plasma-memory
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # one process holds the file
+  selector:
+    matchLabels: {app: store}
+  template:
+    metadata:
+      labels: {app: store}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: store
+          image: plasma-memory-store:0.1.0
+          env:
+            - {name: MEMSTORE_DB, value: /data/memory.db}
+            - {name: MEMSTORE_KEY_FILE, value: /run/secrets/store-key}
+            - {name: MEMSTORE_TOKEN_FILE, value: /run/secrets/store-token}
+            - {name: MEMSTORE_LISTEN, value: "0.0.0.0:8080"}
+          ports:
+            - {containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: provider, mountPath: /run/plasma-memory-store}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: store-data}
+        - name: secrets
+          secret: {secretName: plasma-memory-store, defaultMode: 0440}
+        - name: provider
+          emptyDir: {medium: Memory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: store
+  namespace: plasma-memory
+spec:
+  selector: {app: store}
+  ports:
+    - {port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: service
+  namespace: plasma-memory
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: service}
+  template:
+    metadata:
+      labels: {app: service}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: service
+          image: plasma-memory:0.1.0
+          args: ["--variable", "embed_url=http://ollama:11434"]
+          ports:
+            - {containerPort: 3000}
+          readinessProbe:
+            tcpSocket: {port: 3000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /app/config, readOnly: true}
+            - {name: runtime, mountPath: /app/runtime, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: plasma-memory-config}
+        - name: runtime
+          secret: {secretName: plasma-memory-service, defaultMode: 0440}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: plasma-memory
+  namespace: plasma-memory
+spec:
+  selector: {app: service}
+  ports:
+    - {port: 3000, targetPort: 3000}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models
+  namespace: plasma-memory
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: plasma-memory
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+          ports:
+            - {containerPort: 11434}
+          readinessProbe:
+            tcpSocket: {port: 11434}
+          resources:
+            requests: {cpu: 200m, memory: 1Gi}
+            limits: {memory: 3Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - {name: models, mountPath: /root/.ollama}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: plasma-memory
+spec:
+  selector: {app: ollama}
+  ports:
+    - {port: 11434, targetPort: 11434}
+---
+# Nothing in or out, unless a rule below says so.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-by-default
+  namespace: plasma-memory
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# The store is reached by the service only, and calls nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: store
+  namespace: plasma-memory
+spec:
+  podSelector:
+    matchLabels: {app: store}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: service}
+      ports:
+        - {port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: service
+  namespace: plasma-memory
+spec:
+  podSelector:
+    matchLabels: {app: service}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: {plasma-memory-caller: "true"}
+      ports:
+        - {port: 3000}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: store}
+      ports:
+        - {port: 8080}
+    - to:
+        - podSelector:
+            matchLabels: {app: ollama}
+      ports:
+        - {port: 11434}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# The model server is reached by the service, and reaches the model library over HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ollama
+  namespace: plasma-memory
+spec:
+  podSelector:
+    matchLabels: {app: ollama}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: service}
+      ports:
+        - {port: 11434}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - ports:
+        - {port: 443, protocol: TCP}

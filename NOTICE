@@ -1,0 +1,8 @@
+Copyright 2026 James Horsfall
+plasma-memory is licensed under AGPL-3.0-only (see LICENSE).
+Commercial licences are available from the copyright holder.
+
+Author: James Horsfall. Contact: james@quixoticv.io
+
+Some files in store/ are adapted from plasma-core (AGPL-3.0-only, same author). store/README.md
+lists them with the commit each one came from.

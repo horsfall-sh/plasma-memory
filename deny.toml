@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall. Adapted from plasma-core 99946d81, deny.toml, changed 2026-12.
+#
+# cargo-deny policy. `bash ci.sh supply` runs `cargo deny check`: crates.io only, no git or
+# unknown registries, permissive licences only, no yanked crates, no known vulnerabilities.
+
+[graph]
+all-features = true
+targets = [
+  { triple = "x86_64-unknown-linux-gnu" },
+  { triple = "wasm32-wasip2" },
+]
+
+[advisories]
+version = 2
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/RustSec/advisory-db"]
+yanked = "deny"
+# ONE recorded exception. chrono is marked unmaintained with no fixed version, and reaches this
+# tree only through spin-sdk: no crate here names it. Review by 2027-01-31: if a spin-sdk
+# release without chrono exists, upgrade and delete the entry. A real chrono vulnerability has
+# its own id and still fails. The same id is on the `cargo audit` line in ci.sh.
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no fixed version; only through spin-sdk. Review 2027-01-31." },
+]
+
+[licenses]
+version = 2
+# Licences accepted FROM DEPENDENCIES. plasma-memory itself is AGPL-3.0-only (see LICENSE).
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "Unlicense",
+  "AGPL-3.0-only",
+]
+confidence-threshold = 0.8
+# ONE crate, two more permissive licences: the SQLCipher source carries SQLite's "blessing"
+# (public domain) and WTFPL parts. No other dependency may use them.
+exceptions = [
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
+]
+
+[bans]
+# Duplicates fail. Each entry skips one older version only, so a NEW duplicate still fails.
+multiple-versions = "deny"
+skip = [
+  { crate = "fallible-iterator:0.2.0", reason = "spin-sdk's postgres types; rusqlite takes 0.3" },
+  { crate = "syn:1.0.109", reason = "spin-macro" },
+  { crate = "syn:2.0.119", reason = "proc macros not yet on syn 3" },
+]
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+# Nothing here may ever be a dependency. The store's one crypto library is the system's OpenSSL,
+# which SQLCipher links directly (no Rust binding crate), with the FIPS provider in force.
+deny = [
+  { crate = "openssl", reason = "no second door to crypto: SQLCipher links the system library itself" },
+  { crate = "openssl-sys", reason = "no second door to crypto, and never a vendored OpenSSL" },
+  { crate = "ring", reason = "would be crypto outside the validated provider" },
+  { crate = "rust-crypto", reason = "unmaintained" },
+  { crate = "sodiumoxide", reason = "unmaintained" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

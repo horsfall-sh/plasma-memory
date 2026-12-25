@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 James Horsfall
+# Step 1 of 2: the namespace, the store's disk, and the encrypted file, made once. The store
+# never makes a file by itself, so a lost disk is not taken for a memory with no records.
+#
+# First build the two images from deploy/*.Dockerfile, push them to a registry of yours, and put
+# those names in this file and in plasma-memory.yaml. The steps need openssl and sha256sum.
+#
+#   kubectl apply -f deploy/kubernetes/make-file.yaml      the Job waits for the Secret below
+#   s=$(mktemp -d)
+#   openssl rand -hex 80 >$s/store-key
+#   openssl rand -hex 32 >$s/store-token
+#   openssl rand -hex 32 >$s/caller-token
+#   printf 'me|%s\n' "$(tr -d '\n' <$s/caller-token | sha256sum | cut -d' ' -f1)" >$s/callers
+#   printf '[sqlite_database.memory]\ntype = "libsql"\nurl = "http://store:8080"\ntoken = "%s"\n' \
+#     "$(tr -d '\n' <$s/store-token)" >$s/runtime.toml
+#   kubectl -n plasma-memory create secret generic plasma-memory-store \
+#     --from-file=store-key=$s/store-key --from-file=store-token=$s/store-token
+#   kubectl -n plasma-memory create secret generic plasma-memory-service --from-file=runtime.toml=$s/runtime.toml
+#   kubectl -n plasma-memory create configmap plasma-memory-config --from-file=callers=$s/callers \
+#     --from-file=scopes=config/scopes.example --from-file=rights.rows=config/rights.rows.example
+#   kubectl -n plasma-memory wait --for=condition=complete job/make-file --timeout=300s
+#   kubectl -n plasma-memory delete job make-file
+#
+# Then keep $s/store-key and $s/caller-token somewhere safe and remove $s. Last, start the rest
+# and pull the embedding model, which has its own terms of use:
+#
+#   kubectl apply -f deploy/kubernetes/plasma-memory.yaml
+#   kubectl -n plasma-memory rollout status deploy/ollama
+#   kubectl -n plasma-memory exec deploy/ollama -- ollama pull embeddinggemma
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: plasma-memory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: store-data
+  namespace: plasma-memory
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: make-file
+  namespace: plasma-memory
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: make-file}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: make
+          image: plasma-memory-store:0.1.0
+          args: [make]
+          env:
+            - {name: MEMSTORE_DB, value: /data/memory.db}
+            - {name: MEMSTORE_KEY_FILE, value: /run/secrets/store-key}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: provider, mountPath: /run/plasma-memory-store}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: store-data}
+        - name: secrets
+          secret: {secretName: plasma-memory-store, defaultMode: 0440}
+        - name: provider
+          emptyDir: {medium: Memory}

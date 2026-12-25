@@ -1,0 +1,7 @@
+# Generated list of every ADR here: each parent (id, title, status, superseded_by) with its subs. Keep in sync with adr-validate.py --index.
+adrs:
+  - id: ADR-plasma-memory-0001-00
+    title: "The memory service is its own repository and component, apart from Plasma Core"
+    status: accepted
+    superseded_by: null
+    subs: []
