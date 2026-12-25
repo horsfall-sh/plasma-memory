@@ -22,7 +22,7 @@ use crate::reply::{self, Reply, json_resp, said};
 use crate::spindb::SpinDb;
 use crate::sqlstore::{self, CLAIMED, Db, Fact, Fault, Flaw, Line};
 use crate::{MAX_BODY_BYTES, now_secs, pieces, settings};
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -83,13 +83,13 @@ pub async fn answer(req: Request, shown: &[Option<String>]) -> Option<Reply> {
         return None;
     }
     let refuse = |status, why: &str| Some(said(status, why));
-    let body = match req.into_body().collect().await {
+    let body = match Limited::new(req.into_body(), MAX_BODY_BYTES).collect().await {
         Ok(b) => b.to_bytes(),
+        Err(e) if e.is::<LengthLimitError>() => {
+            return refuse(StatusCode::PAYLOAD_TOO_LARGE, "body too large");
+        }
         Err(_) => return refuse(StatusCode::BAD_REQUEST, "body read error"),
     };
-    if body.len() > MAX_BODY_BYTES {
-        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "body too large");
-    }
     let Ok(op) = serde_json::from_slice::<Op>(&body) else {
         return refuse(StatusCode::BAD_REQUEST, "not a call of this door");
     };

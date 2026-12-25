@@ -156,6 +156,9 @@ impl RememberArgs {
         {
             return Err("derived_from entries must be non-empty".into());
         }
+        if let Some(df) = &self.derived_from {
+            whole_entries("derived_from", df)?;
+        }
         if let Some(r) = &self.route
             && !route_valid(r)
         {
@@ -411,6 +414,7 @@ impl DistillCandidateArgs {
         if self.derived_from.iter().any(|s| s.trim().is_empty()) {
             return Err("derived_from entries must be non-empty".into());
         }
+        whole_entries("derived_from", &self.derived_from)?;
         if self.evidence.trim().is_empty() {
             return Err("evidence span must not be empty (evidence-or-drop)".into());
         }
@@ -449,12 +453,22 @@ pub fn valid_token(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
 }
 
+/// A list of lineage is stored as one text with `|` between the entries, so no
+/// entry may hold one.
+fn whole_entries(name: &str, entries: &[String]) -> Result<(), String> {
+    match entries.iter().any(|s| s.contains('|')) {
+        true => Err(format!("{name} entries must not contain '|'")),
+        false => Ok(()),
+    }
+}
+
 fn key_in_scope(scope: &Scope, key: &str) -> Result<(), String> {
     let prefix = format!("mem:{}:", scope.as_str());
     if !key.starts_with(&prefix) || key[prefix.len()..].starts_with("ep:") {
         return Err(format!("key '{key}' is not a {} memory record", scope.as_str()));
     }
-    if !key[prefix.len()..].chars().all(|c| c.is_ascii_hexdigit()) {
+    let hex = &key[prefix.len()..];
+    if hex.is_empty() || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return Err(format!("key '{key}' is malformed"));
     }
     Ok(())
@@ -511,6 +525,9 @@ pub struct PromoteArgs {
 impl PromoteArgs {
     pub fn validate(&self) -> Result<(), String> {
         key_in_scope(&self.scope, &self.key)?;
+        if let Some(df) = &self.merge_derived_from {
+            whole_entries("merge_derived_from", df)?;
+        }
         if !valid_token(&self.run_id) {
             return Err("run_id must match [A-Za-z0-9._:-]{1,64}".into());
         }
@@ -780,6 +797,28 @@ mod tests {
         j["derived_from"] = serde_json::json!([]);
         let a: DistillCandidateArgs = serde_json::from_value(j).unwrap();
         assert!(a.validate().is_err(), "empty derived_from must be refused");
+    }
+
+    #[test]
+    fn a_lineage_entry_holds_no_list_separator() {
+        let mut j = base_candidate();
+        j["derived_from"] = serde_json::json!(["a|b"]);
+        let a: DistillCandidateArgs = serde_json::from_value(j).unwrap();
+        assert!(a.validate().is_err());
+    }
+
+    #[test]
+    fn a_key_is_lower_case_hex_and_not_empty() {
+        let scope: Scope = serde_json::from_value(serde_json::json!("garden")).unwrap();
+        assert!(key_in_scope(&scope, "mem:garden:00a1").is_ok());
+        for key in [
+            "mem:garden:",
+            "mem:garden:00A1",
+            "mem:garden:ep:00a1",
+            "mem:kitchen:00a1",
+        ] {
+            assert!(key_in_scope(&scope, key).is_err(), "{key}");
+        }
     }
 
     #[test]

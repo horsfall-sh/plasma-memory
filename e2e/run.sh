@@ -146,9 +146,23 @@ ok "it is brought back" '^brought back' "$(call memory_restore "{\"scope\":\"not
 ok "and found again" 'vents open at noon' "$(call memory_recall '{"scope":"notes","query":"greenhouse vents"}')"
 
 # ---- it is still there after a restart, and not readable on the disk ----
-stop_service
-start_service
-ok "the record is there after a restart" 'vents open at noon' "$(call memory_recall '{"scope":"notes","query":"greenhouse vents"}')"
+# A stop returns only when the store and the service are gone, so the next start finds both
+# ports free. It is asked many times over. The first time a connection that says nothing is
+# held open: the store waits some seconds for it before it leaves, so a stop that did not
+# wait for the store shows at once.
+listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+restarts=20
+for i in $(seq 1 "$restarts"); do
+  [ "$i" -ne 1 ] || exec 9<>"/dev/tcp/127.0.0.1/$store_port" || die "no connection to the store"
+  stop_service
+  [ "$i" -ne 1 ] || exec 9>&-
+  left=""
+  ! listening "$store_port" || left="$left store"
+  ! listening "$port" || left="$left service"
+  ok "restart $i of $restarts: nothing listens after the stop" '^$' "$left"
+  start_service
+  ok "restart $i of $restarts: the record is there" 'vents open at noon' "$(call memory_recall '{"scope":"notes","query":"greenhouse vents"}')"
+done
 if cat "$PM_STATE"/memory.db* | grep -aq 'marker-quince'; then r=readable; else r=sealed; fi
 ok "the file on disk holds no readable text" '^sealed$' "$r"
 

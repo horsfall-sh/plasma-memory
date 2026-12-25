@@ -94,8 +94,10 @@ run() {
     exec "$target/release/plasma-memory-store"
   ) &
   local store=$! i
+  # A stop waits for what it stops: the store holds its port until it has closed its file, and
+  # a start that follows at once must find the port free.
   # shellcheck disable=SC2064 # the store's process id is wanted now, not at exit
-  trap "kill $store 2>/dev/null || true" EXIT
+  trap "kill $store 2>/dev/null || true; wait $store 2>/dev/null || true" EXIT
   for i in $(seq 1 100); do
     kill -0 "$store" 2>/dev/null || die "the store did not start"
     if curl -fsS -o /dev/null "http://127.0.0.1:$store_port/health" 2>/dev/null; then break; fi
@@ -105,7 +107,7 @@ run() {
   spin up --runtime-config-file "$state/runtime.toml" --direct-mounts --listen "127.0.0.1:$port" "$@" &
   local service=$!
   # shellcheck disable=SC2064 # both process ids are wanted now
-  trap "kill $service $store 2>/dev/null || true" EXIT
+  trap "kill $service $store 2>/dev/null || true; wait $service $store 2>/dev/null || true" EXIT
   trap 'exit 130' INT TERM
   wait "$service"
 }

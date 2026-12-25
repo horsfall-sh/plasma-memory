@@ -45,6 +45,10 @@ if [ -n "${PLASMA_MEMORY_URL:-}" ]; then
   url_re='^https?://[][A-Za-z0-9._:/-]+$'
   [[ "$PLASMA_MEMORY_URL" =~ $url_re ]] || { echo "install-session-hooks: PLASMA_MEMORY_URL is not an http(s) address" >&2; exit 2; }
   env_prefix="PLASMA_MEMORY_URL='$PLASMA_MEMORY_URL' "
+  here_re='^http://(127\.[0-9.]+|localhost|\[::1\])([:/]|$)'
+  if [[ "$PLASMA_MEMORY_URL" == http://* && ! "$PLASMA_MEMORY_URL" =~ $here_re ]]; then
+    echo "install-session-hooks: warning: $PLASMA_MEMORY_URL is neither this computer nor https: the token and your session text cross the network unencrypted" >&2
+  fi
 fi
 # The folder goes into the same command lines, between double quotes.
 case "$DEST" in

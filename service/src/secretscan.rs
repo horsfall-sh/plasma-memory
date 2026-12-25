@@ -132,7 +132,13 @@ fn named(l: &[u8], at: usize, end: usize) -> Option<&'static str> {
     let ends = |c: &u8| b"-|&;<>)\r\n".contains(c);
     let there = value > end && l.get(value).is_some_and(|c| !ends(c));
     let found = flag && there && !redacted(l, value);
-    found.then(|| told(&l[value..value + run(l, value, bare)], "named_flag"))
+    found.then(|| {
+        told(
+            &l[value..value + run(l, value, bare)],
+            place(&l[value..], true),
+            "named_flag",
+        )
+    })
 }
 
 /// The end of the name with what may follow the word.
@@ -170,7 +176,7 @@ fn given(l: &[u8], at: usize, end: usize, many: bool) -> Option<&'static str> {
     if !quote(open) {
         let n = run(l, open, bare);
         let found = !many && n > 0 && !redacted(l, value);
-        return found.then(|| told(&l[open..open + n], "named_value"));
+        return found.then(|| told(&l[open..open + n], place(&l[open..], true), "named_value"));
     }
     let q = l[open];
     let inside = open + 1;
@@ -202,7 +208,8 @@ fn given(l: &[u8], at: usize, end: usize, many: bool) -> Option<&'static str> {
         return (there && run(l, after, bare) > 0).then_some("named_quoted");
     }
     let found = !(redacted(l, inside) && REDACTED.contains(&&l[inside..inside + n]));
-    found.then(|| told(&l[inside..inside + n], "named_quoted"))
+    let value = &l[inside..inside + n];
+    found.then(|| told(value, place(value, false), "named_quoted"))
 }
 
 /// Whether a list that opened before `at` holds anything but redacted values.
@@ -227,12 +234,71 @@ fn goes_on(l: &[u8], at: usize) -> bool {
     !escaped && l.get(at).is_some_and(|c| bare(*c))
 }
 
+/// How long the whole place for a value is that `t` starts with: `$NAME`,
+/// `${NAME}`, `$(command)`, `<a name>`, `{name}` or `{{ name }}`.
+fn held(t: &[u8]) -> Option<usize> {
+    let inner = |c: u8| c.is_ascii_alphanumeric() || b" _.-".contains(&c);
+    let braced = |from: usize| {
+        let open = run(t, from, |c| c == b'{');
+        let at = from + open + run(t, from + open, inner);
+        let close = run(t, at, |c| c == b'}');
+        ((1..=2).contains(&open) && close >= open).then_some(at + open)
+    };
+    match (t.first()?, t.get(1)) {
+        (b'$', Some(b'(')) => {
+            let end = 2 + run(t, 2, |c| c != b')' && c != b'\n');
+            (t.get(end) == Some(&b')')).then_some(end + 1)
+        }
+        (b'$', Some(b'{')) => braced(1),
+        (b'$', _) => {
+            let n = run(t, 1, |c| c.is_ascii_alphanumeric() || c == b'_');
+            (n > 0).then_some(1 + n)
+        }
+        (b'<', _) => {
+            let end = 1 + run(t, 1, inner);
+            (t.get(end) == Some(&b'>')).then_some(end + 1)
+        }
+        (b'{', _) => braced(0),
+        _ => None,
+    }
+}
+
+/// Whether the value that `t` starts with is nothing but places for a value,
+/// with signs between and behind them. A password may start with `$`, `<` or
+/// `{` too, so the start alone says nothing. `ends` tells that a blank or a
+/// quote ends the value; without it `t` is all of a quoted value. A `{` that
+/// opens an object counts as a place.
+fn place(t: &[u8], ends: bool) -> bool {
+    let next = t.get(blank(t, 1.min(t.len())));
+    if t.first() == Some(&b'{') && matches!(next, None | Some(b'"' | b'\'' | b'\\')) {
+        return true;
+    }
+    let Some(mut at) = held(t) else {
+        return false;
+    };
+    while let Some(&c) = t.get(at) {
+        // A chain of places longer than any walk here is not read to its end.
+        if at > REACH {
+            return false;
+        }
+        let escaped = c == b'\\' && t.get(at + 1).is_none_or(|c| b"nrt\\\"'".contains(c));
+        if c == b'&' || escaped || (ends && !bare(c)) {
+            break;
+        }
+        match held(&t[at..]) {
+            Some(n) => at += n,
+            None if c.is_ascii_punctuation() && !b"$<{".contains(&c) => at += 1,
+            None => return false,
+        }
+    }
+    true
+}
+
 /// A word such as `none`, or a place to put a value such as `$TOKEN` and
 /// `<token>`, gets a name of its own, so that the likely ones stand out. A
 /// password can be a plain word too, so it is named like the rest. So does a
 /// number of up to six digits, which is a count more often than a secret.
-fn told(value: &[u8], name: &'static str) -> &'static str {
-    let place = matches!(value.first(), Some(b'$' | b'<' | b'{'));
+fn told(value: &[u8], place: bool, name: &'static str) -> &'static str {
     let word = value.iter().all(|c| c.is_ascii_alphabetic() || b".)}".contains(c));
     let digits = value.iter().filter(|c| c.is_ascii_digit()).count();
     let number = digits > 0 && digits <= 6 && value.iter().all(|c| c.is_ascii_digit() || b".)}".contains(c));
@@ -369,13 +435,28 @@ mod tests {
             "tool --password MADEUP-1 run",
             "password: 0123456789",
             "the token: none, but DB_PASSWORD=MADEUP-2",
+            "DB_PASSWORD=$MADEUP-1",
+            "DB_PASSWORD=<MADEUP-1",
+            "DB_PASSWORD={MADEUP-1}x9",
+            "DB_PASSWORD=\"$TOKEN MADEUP-1\"",
+            "tool --password $x9.MADEUP run",
         ] {
             assert!(refused(text).is_some(), "{text}");
         }
+        let chain = format!("token={}", "$a.".repeat(REACH));
+        assert!(refused(&chain).is_some(), "a chain of places past the walk's end");
         for text in [
             "",
             "token: none",
             "token=$TOKEN",
+            "token=\"${TOKEN}\"",
+            "password=$(cat /run/made-up)",
+            "password: <the password>",
+            "secret: {{ .Values.secret }}",
+            "token: ${{ secrets.TOKEN }}",
+            "send `token=$TOKEN`, then wait",
+            "/run?token=$TOKEN&page=2",
+            "APP_TOKEN=$USER:$PASS",
             "token: 4096",
             "max_token=4096.",
             "the token was rotated on Tuesday",

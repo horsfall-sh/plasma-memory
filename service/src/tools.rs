@@ -133,7 +133,7 @@ pub fn list(scopes: &[&str]) -> Value {
         },
         {
             "name": "memory_episodes_since",
-            "description": "The episodes of a scope from a time on, oldest first. No search and no model.",
+            "description": "The episodes of a scope from a time on, oldest first. No search and no model. A long reply stops at about 4 MiB and says from where to ask again.",
             "inputSchema": {
                 "type": "object",
                 "required": ["scope", "since"],
@@ -167,7 +167,7 @@ pub fn list(scopes: &[&str]) -> Value {
                 "required": ["scope", "entity_type", "text", "confidence", "derived_from", "route", "evidence"],
                 "properties": {
                     "scope": {"type":"string","enum":scopes},
-                    "entity_type": {"type":"string","enum":["invariant","decision","gotcha","current_state","component"]},
+                    "entity_type": {"type":"string","enum":["invariant","decision","gotcha","current_state","component","project_state"]},
                     "text": {"type":"string"},
                     "confidence": {"type":"number","description":"0.0–1.0, how sure the one who drew it is"},
                     "derived_from": {"type":"array","items":{"type":"string"},"description":"the episodes or sessions this was drawn from"},

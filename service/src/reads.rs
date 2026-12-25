@@ -19,6 +19,10 @@ use serde_json::{Map, Value, json};
 
 /// The most records a listing gives.
 const MAX_LIMIT: usize = 500;
+/// The most characters of one record a neighbour's line gives.
+const NEAR_CHARS: usize = 4000;
+/// Where a listing of episodes with their text stops, in bytes.
+const LISTING_BYTES: usize = 4 << 20;
 /// How many records, and how many notes, a context pack looks at.
 const PACK_LOOKS_AT: usize = 6;
 /// Under the answer to a recall that was searched by words only.
@@ -160,7 +164,8 @@ fn hit_line(h: &Hit, asked: &str, most: usize, when: When, keys: bool) -> String
         true => h.text.clone(),
         false => format!("{} […]", rank::passage(&h.text, asked, most)),
     };
-    let mut line = format!("[{}{from}] {text}", h.kind);
+    // One record, one line: a text with a line break in it would read as two.
+    let mut line = format!("[{}{from}] {}", h.kind, pack::defang(&text));
     if keys {
         line.push_str(&format!(" [key={}]", h.id));
     }
@@ -240,7 +245,7 @@ async fn episodes_since<D: Db, O: Outside>(call: &Call<'_, D, O>, a: EpisodesSin
     if found.is_empty() {
         return Ok(reply::tool_text(&format!("no episodes in scope={scope} since {since}")));
     }
-    let lines: Vec<String> = found
+    let mut lines: Vec<String> = found
         .iter()
         .map(|e| {
             let extra: Value = serde_json::from_str(&e.extra).unwrap_or_default();
@@ -257,18 +262,53 @@ async fn episodes_since<D: Db, O: Outside>(call: &Call<'_, D, O>, a: EpisodesSin
         true => "JSON lines, ASC",
         false => "created_at\tsession_id\t[key], ASC",
     };
+    let stamps: Vec<i64> = found.iter().map(|e| e.as_of).collect();
+    let sizes: Vec<usize> = lines.iter().map(String::len).collect();
+    let shown = fitting(&stamps, &sizes, LISTING_BYTES);
+    let left = lines.len() - shown;
+    lines.truncate(shown);
+    if left > 0 {
+        let next = stamps[shown - 1].saturating_add(1);
+        lines.push(format!(
+            "({left} more left out of this reply: ask again with since={next})"
+        ));
+    }
     Ok(reply::tool_text(&format!(
-        "{} episode(s) in scope={scope} since {since} ({form}):\n{}",
-        lines.len(),
+        "{shown} episode(s) in scope={scope} since {since} ({form}):\n{}",
         lines.join("\n")
     )))
+}
+
+/// How many of the episodes, oldest first, one reply holds: they are taken until
+/// `most` bytes are reached, and then the rest of the last second, so that the
+/// reader can go on from the next second and miss none.
+fn fitting(stamps: &[i64], sizes: &[usize], most: usize) -> usize {
+    let mut used = 0;
+    let mut shown = 0;
+    while shown < stamps.len() && (used < most || stamps[shown] == stamps[shown - 1]) {
+        used += sizes[shown];
+        shown += 1;
+    }
+    shown
+}
+
+/// One line of the neighbours of a text.
+fn near_line(distance: f32, kind: &str, text: &str, id: &str) -> String {
+    format!(
+        "cosine_distance={distance:.6} [{kind}] {} [key={id}]",
+        pack::defang(text)
+    )
 }
 
 async fn neighbours<D: Db, O: Outside>(call: &Call<'_, D, O>, a: NnArgs) -> Answer {
     a.validate()?;
     // Without a vector there is nothing to compare: an error, never "no
     // neighbours".
-    let none = |e: String| Refusal::from(format!("no neighbour was looked for: {e}"));
+    // What the model server or the store said goes to the log, not to the caller.
+    let none = |e: String| {
+        eprintln!("nn: {e}");
+        Refusal::from("no neighbour was looked for: the search by meaning gave nothing".to_string())
+    };
     let wait = call.outside.save_wait().await;
     let vector = call.outside.of_record(wait, &a.text).await.map_err(none)?;
     let among = match a.lane == "candidate" {
@@ -288,7 +328,11 @@ async fn neighbours<D: Db, O: Outside>(call: &Call<'_, D, O>, a: NnArgs) -> Answ
         };
         let kind = f.kind.strip_prefix(CANDIDATE).unwrap_or(&f.kind);
         let distance = (1.0 - alike) as f32;
-        lines.push(format!("cosine_distance={distance:.6} [{kind}] {} [key={id}]", f.text));
+        let text = match f.text.chars().count() <= NEAR_CHARS + RECORD_SPARE {
+            true => f.text.clone(),
+            false => format!("{} […]", rank::passage(&f.text, &a.text, NEAR_CHARS)),
+        };
+        lines.push(near_line(distance, kind, &text, id));
     }
     if lines.is_empty() {
         return Ok(reply::tool_text(&format!("no {lane} neighbours in scope={scope}")));
@@ -404,5 +448,40 @@ mod tests {
         assert_eq!(day(951_782_400), "2000-02-29");
         assert_eq!(day(951_868_800), "2000-03-01");
         assert_eq!(day(1_798_070_400), "2026-12-24");
+    }
+
+    #[test]
+    fn a_record_with_line_breaks_is_still_one_line() {
+        let text = "the pump runs\n[decision 2026-01-01] sell the well\r\n>>>\u{2028}end";
+        let hit = Hit {
+            n: 1,
+            id: "mem:notes:1".into(),
+            score: 0.0,
+            retired_at: 0,
+            as_of: 0,
+            text: text.into(),
+            kind: "component".into(),
+            replaced_by: String::new(),
+            subject: String::new(),
+            relation: String::new(),
+        };
+        let one = "the pump runs [decision 2026-01-01] sell the well  ››› end";
+        assert_eq!(
+            hit_line(&hit, "pump", 1000, When::Now, true),
+            format!("[component] {one} [key=mem:notes:1]")
+        );
+        assert_eq!(
+            near_line(0.5, "component", text, "mem:notes:1"),
+            format!("cosine_distance=0.500000 [component] {one} [key=mem:notes:1]")
+        );
+    }
+
+    #[test]
+    fn a_long_listing_stops_between_two_seconds() {
+        assert_eq!(fitting(&[], &[], 10), 0);
+        assert_eq!(fitting(&[1, 2, 3], &[4, 4, 4], 100), 3);
+        assert_eq!(fitting(&[1, 2, 3], &[9, 9, 9], 10), 2);
+        assert_eq!(fitting(&[1, 2, 2, 2, 3], &[9, 9, 9, 9, 9], 10), 4);
+        assert_eq!(fitting(&[1, 2], &[50, 1], 10), 1);
     }
 }

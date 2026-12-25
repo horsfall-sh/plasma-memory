@@ -18,6 +18,8 @@ for file in "$state/store-key" "$state/store-token" "$state/runtime.toml" config
 done
 mkdir -p "$state"
 chmod 700 "$state"
+# The containers run as other users and must read these two files. The folder above, which only
+# you can enter, is what keeps them from the other users of this computer.
 umask 022
 openssl rand -hex 80 >"$state/store-key"
 openssl rand -hex 32 >"$state/store-token"

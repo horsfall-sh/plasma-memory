@@ -43,7 +43,7 @@ mod tripwire;
 mod writes;
 
 use config::Config;
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use reply::{Reply, json_resp, resp, rpc_error, said, settings_error};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -165,13 +165,14 @@ async fn handle(req: Request) -> impl IntoResponse {
     let Some(who) = token.and_then(|t| config.callers.of(t)).map(str::to_string) else {
         return said(StatusCode::UNAUTHORIZED, "unauthorized");
     };
-    let body = match req.into_body().collect().await {
+    // Read no further than the limit: a longer body is never held whole.
+    let body = match Limited::new(req.into_body(), MAX_BODY_BYTES).collect().await {
         Ok(b) => b.to_bytes(),
+        Err(e) if e.is::<LengthLimitError>() => {
+            return said(StatusCode::PAYLOAD_TOO_LARGE, "body too large");
+        }
         Err(_) => return said(StatusCode::BAD_REQUEST, "body read error"),
     };
-    if body.len() > MAX_BODY_BYTES {
-        return said(StatusCode::PAYLOAD_TOO_LARGE, "body too large");
-    }
     serve(body.as_ref(), &config, &who).await
 }
 

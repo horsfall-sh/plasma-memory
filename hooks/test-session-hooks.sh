@@ -56,6 +56,14 @@ cmp -s "$S" "$T/once.json" && [ "$(ls "$S".bak-plasma-memory-* | wc -l | tr -d '
 grep -q '^[^#]' "$HOME/.claude/plasma-memory-scopes" && bad "the new scopes file stores something" || ok "the new scopes file stores nothing"
 grep -q MADEUP-token "$S" && bad "the token is in settings.json" || ok "the token is not in settings.json"
 PLASMA_MEMORY_URL="http://x/mcp';id;'" bash "$HERE/install-session-hooks.sh" >/dev/null 2>&1; [ "$?" = 2 ] && ok "an address with shell text is refused" || bad "took a bad address"
+for url in http://127.0.0.1:3000/mcp http://localhost/mcp 'http://[::1]:3000/mcp' https://far.example/mcp; do
+  warned=$(PLASMA_MEMORY_URL="$url" bash "$HERE/install-session-hooks.sh" --dry-run 2>&1 >/dev/null)
+  case $warned in *unencrypted*) bad "warned about $url" ;; *) ok "no warning for $url" ;; esac
+done
+for url in http://far.example:3000/mcp http://127.0.0.1.far.example/mcp; do
+  warned=$(PLASMA_MEMORY_URL="$url" bash "$HERE/install-session-hooks.sh" --dry-run 2>&1 >/dev/null)
+  case $warned in *unencrypted*) ok "a warning for $url" ;; *) bad "no warning for $url" ;; esac
+done
 printf 'not json\n' > "$S"; bash "$HERE/install-session-hooks.sh" >/dev/null 2>&1; rc=$?
 [ "$rc" = 1 ] && [ "$(cat "$S")" = "not json" ] && ok "a settings.json that is not JSON is left alone" || bad "broken settings.json: rc=$rc"
 # an installed hook runs from the copy

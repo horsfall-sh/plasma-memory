@@ -108,6 +108,8 @@ long mixed strings. It does **not** catch:
 - a key written as 64 or fewer hex digits (commit ids and checksums look the same);
 - a long token of lower-case letters and digits only;
 - a password in plain words;
+- a password that reads like a place to put one, such as `$NAME`, `<name>` or `{name}`, which
+  is let through because notes are full of those;
 - a secret split over two arguments.
 
 Do not save secrets. If one was saved, change it: a delete and a purge do not reach copies.
@@ -130,7 +132,12 @@ turn, the prompt, what the assistant wrote, and the names of the actions (tool n
 the first line of a command). Tool results are never sent. It masks what looks like a secret,
 looks up the scope of the folder in your scopes file, and stores the turn as an episode. It keeps
 its place in each transcript, so a run that was cut goes on where it stopped. With no scopes file,
-or no line for the folder, nothing is sent.
+or no line for the folder, nothing is sent. Setting `PLASMA_MEMORY_SCOPE` gives every folder
+that scope, with or without a scopes file; only a `-` line still keeps a folder out.
+
+A transcript line that cannot be read as JSON is set aside in the hook's own folder (`dlq` under
+its state folder, readable by you alone). It is kept as it was, with nothing masked: read and
+delete it yourself.
 
 `hooks/session-brief.sh` puts the brief of the folder's scope into a new session.
 

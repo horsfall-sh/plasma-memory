@@ -14,7 +14,7 @@ or tokens.
 
 | | |
 |---|---|
-| Who can call | A bearer token per caller. The service holds only its SHA-256. A caller with no row in `config/rights.rows` can do nothing. |
+| Who can call | A bearer token per caller. The service holds only its SHA-256. A caller with no row in `config/rights.rows` can call no tool. Any caller with a valid token gets the list of tools, which names the scopes. |
 | The network | **Plain HTTP, no TLS.** The quick starts listen on `127.0.0.1`. Put TLS in front before anything else can reach it, and keep the store's port reachable by the service only. |
 | The file | Encrypted with SQLCipher. **This protects a copy of the file that leaves without the key.** In the quick starts the key is on the same machine: whoever can read it can read the file. |
 | The running programs | A person or program with root on the machine, or control of the cluster, can read everything. |

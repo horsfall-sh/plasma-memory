@@ -53,11 +53,12 @@ pub fn est_tokens(text: &str) -> usize {
     text.chars().count().div_ceil(4)
 }
 
+/// What a reader may take for the end of a line.
+const BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+
 /// `text` on one line, with no marker of a fence in it.
 pub fn defang(text: &str) -> String {
-    text.replace("<<<", "‹‹‹")
-        .replace(">>>", "›››")
-        .replace(['\n', '\r'], " ")
+    text.replace("<<<", "‹‹‹").replace(">>>", "›››").replace(BREAKS, " ")
 }
 
 /// The first lines that fit into `allow` tokens, and what they take. The line

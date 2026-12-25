@@ -51,7 +51,8 @@ pub mod limits {
     pub const MAX_STREAMS: usize = 16;
     /// Connections served at once.
     pub const MAX_CONNECTIONS: usize = 64;
-    /// How long a socket may be silent.
+    /// How long a request may take to arrive, the wait for it included, and how
+    /// long one write may stand still.
     pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
     /// How long a transaction waits for its next request.
     pub const STREAM_IDLE: Duration = Duration::from_secs(30);

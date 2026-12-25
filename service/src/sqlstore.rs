@@ -239,9 +239,9 @@ pub struct NewFact<'a> {
 pub struct Line<'a> {
     pub at: i64,
     pub who: &'a str,
-    /// [`CLAIMED`], or the name of the proof a signed request carried.
+    /// [`CLAIMED`], or the name of the proof behind the name.
     pub proof: &'a str,
-    /// The id of the key that signed, or `""`.
+    /// The id of the key that gave the proof, or `""`.
     pub kid: &'a str,
     pub door: &'a str,
     pub ledger_id: &'a str,

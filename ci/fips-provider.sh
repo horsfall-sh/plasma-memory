@@ -9,6 +9,10 @@
 # The module's self-test and install run on this machine: its result is never carried from one
 # machine to another. 3.5.9 is the version that CMVP certificate #5586 names; a machine that is
 # not on the certificate's list of tested environments runs it outside them.
+#
+# This build is for builds and tests. The certificate's Security Policy (11.1) asks for an install
+# to the default location; this one is staged under <dir>, and names --libdir=lib64, which is the
+# default on x86_64 Linux and not on every machine. deploy/store.Dockerfile takes the policy's steps.
 set -euo pipefail
 [ "$#" -eq 1 ] || { echo "usage: ci/fips-provider.sh <dir>" >&2; exit 2; }
 mkdir -p "$1"
@@ -20,7 +24,8 @@ url="https://github.com/openssl/openssl/releases/download/openssl-${version}/ope
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-curl -fsSL -o "$work/openssl.tar.gz" "$url"
+curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 600 \
+  -o "$work/openssl.tar.gz" "$url"
 echo "${sum}  $work/openssl.tar.gz" | sha256sum -c -
 tar -xzf "$work/openssl.tar.gz" -C "$work"
 (

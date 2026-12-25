@@ -9,7 +9,7 @@
 //! caller without the token costs a few KiB.
 
 use crate::server::{Server, limits};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -278,16 +278,36 @@ fn respond(server: &Server, reader: &mut impl BufRead, head: &Head) -> Response 
     response
 }
 
+/// A socket that is read until a time and no longer.
+struct Timed {
+    socket: TcpStream,
+    until: Instant,
+}
+
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.socket.set_read_timeout(Some(left))?;
+        self.socket.read(buf)
+    }
+}
+
 /// One connection: requests in turn until it ends.
 fn connection(server: &Server, socket: TcpStream) {
-    let _ = socket.set_read_timeout(Some(limits::READ_TIMEOUT));
     let _ = socket.set_write_timeout(Some(limits::READ_TIMEOUT));
     let _ = socket.set_nodelay(true);
     let Ok(mut out) = socket.try_clone() else {
         return;
     };
-    let mut reader = BufReader::new(socket);
+    let until = Instant::now();
+    let mut reader = BufReader::new(Timed { socket, until });
     loop {
+        // The whole of a request, and the wait for it, has one end: a caller that
+        // sends a byte now and then does not keep its place.
+        reader.get_mut().until = Instant::now() + limits::READ_TIMEOUT;
         let head = match read_head(&mut reader) {
             Ok(head) => head,
             Err(Bad::Eof) => return,
@@ -394,6 +414,22 @@ mod tests {
 
     fn head(text: &str) -> Result<Head, Bad> {
         read_head(&mut BufReader::new(text.as_bytes()))
+    }
+
+    #[test]
+    fn a_socket_is_not_read_past_its_time() {
+        use std::time::Duration;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a listener");
+        let mut far = TcpStream::connect(listener.local_addr().expect("its address")).expect("a caller");
+        let (socket, _) = listener.accept().expect("the call");
+        far.write_all(b"ab").expect("sent");
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut timed = Timed { socket, until };
+        let mut one = [0u8; 1];
+        assert_eq!(timed.read(&mut one).expect("read in time"), 1);
+        timed.until = Instant::now();
+        let late = timed.read(&mut one).expect_err("the time is up");
+        assert_eq!(late.kind(), std::io::ErrorKind::TimedOut);
     }
 
     #[test]

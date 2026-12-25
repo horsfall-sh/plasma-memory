@@ -82,13 +82,14 @@ for colour in green red; do
     "text":"The greenhouse door is '"$colour"'"}}'
 done
 
-# The old one is shown too, marked (superseded_by ...). Each line ends with its [key=...].
+# The old one is shown too. Each line ends with its [key=...]; the replaced one has
+# (superseded_by ...) behind that.
 call tools/call '{"name":"memory_recall","arguments":{"scope":"notes",
   "query":"greenhouse door","include_history":true}}'
 ```
 
-To erase a record for good, delete it and then purge it. `KEY` is what stands after `key=` on its
-line:
+To erase a record for good, delete it and then purge it (copies of the store made before still
+hold it). `KEY` is what stands after `key=` on its line:
 
 ```bash
 KEY='mem:notes:...'
@@ -132,6 +133,10 @@ without the model, search goes by words only. The network rules in the second fi
 plugin that enforces them.
 
 The caller is `me`, and its token is the `caller-token` file you made and kept in those steps.
+Kubernetes keeps a Secret unencrypted in its own database unless
+[encryption at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/) is switched
+on for the cluster, and these Secrets hold the store key.
+
 From your own computer:
 
 ```bash
