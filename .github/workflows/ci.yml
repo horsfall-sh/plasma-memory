@@ -24,10 +24,12 @@ jobs:
       - name: Checkout, with the whole history for the leak check
         run: |
           git init -q .
+          # The job runs as root and the runner's user owns this folder, so git refuses to work
+          # in it until told to. It has to be told before the first command that reads it.
+          git config --global --add safe.directory "$PWD"
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git fetch -q --tags origin "$GITHUB_SHA"
           git checkout -q --detach "$GITHUB_SHA"
-          git config --global --add safe.directory "$PWD"
 
       - name: System tools
         run: |
@@ -56,6 +58,11 @@ jobs:
 
       - name: OpenSSL FIPS provider
         run: ci/fips-provider.sh /opt/fips
+
+      # ci.sh runs cargo under settings that allow only FIPS algorithms. Downloading is no part of
+      # any check, so it is done first, with the image's own settings.
+      - name: Crates
+        run: cargo fetch --locked
 
       - name: All checks
         run: PM_FIPS_ENV=/opt/fips/env.sh bash ci.sh all
